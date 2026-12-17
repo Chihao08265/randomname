@@ -1,0 +1,489 @@
+<!-- language: HTML, file: index.html, target: mở trực tiếp hoặc deploy Netlify -->
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vòng Quay May Mắn</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: #f4f6fb;
+    color: #1a2238;
+    min-height: 100vh;
+    padding: 26px 0 50px;
+  }
+  .layout {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 0 22px;
+    display: flex;
+    gap: 26px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .main-col { flex: 1 1 520px; min-width: 320px; }
+  .main-col h1 { font-size: 24px; margin-bottom: 6px; }
+  .main-col .sub { color: #5a6a85; font-size: 13.5px; margin-bottom: 18px; }
+
+  .wheel-stage {
+    position: relative;
+    width: min(520px, 90vw);
+    aspect-ratio: 1;
+    margin: 0 auto;
+  }
+  .wheel-wrap { position: relative; width: 100%; height: 100%; }
+  canvas { width: 100%; height: 100%; display: block; position: relative; z-index: 2; }
+  .pointer {
+    position: absolute; top: -6px; left: 50%;
+    transform: translateX(-50%);
+    width: 0; height: 0;
+    border-left: 16px solid transparent;
+    border-right: 16px solid transparent;
+    border-top: 30px solid #ffd23f;
+    filter: drop-shadow(0 3px 5px rgba(0,0,0,.4));
+    z-index: 5;
+  }
+  .hub {
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 82px; height: 82px;
+    border-radius: 50%;
+    background: linear-gradient(145deg, #ffd23f, #ff8f1f);
+    border: 4px solid #fff;
+    box-shadow: 0 0 18px rgba(255,210,63,.6), inset 0 0 10px rgba(0,0,0,.2);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 800; color: #3a2400; font-size: 14px;
+    cursor: pointer; user-select: none; z-index: 6;
+    transition: transform .12s;
+  }
+  .hub:active { transform: translate(-50%, -50%) scale(.93); }
+  .hub.spinning { cursor: default; }
+
+  .fx-layer {
+    position: absolute; inset: -40px;
+    pointer-events: none; z-index: 3; overflow: visible;
+  }
+  .fx-particle {
+    position: absolute; font-size: 26px;
+    will-change: transform, opacity;
+    animation-fill-mode: forwards;
+  }
+  .fx-particle.float { animation: fxFloat var(--dur, 3s) ease-in-out infinite; }
+  .fx-particle.fall { animation: fxFall var(--dur, 2.2s) linear forwards; }
+  .fx-particle.sparkle { animation: fxSparkle var(--dur, 1.6s) ease-in-out infinite; }
+  @keyframes fxFloat {
+    0%, 100% { transform: translate(0, 0) rotate(0deg); opacity: .9; }
+    50%      { transform: translate(var(--dx, 10px), var(--dy, -22px)) rotate(var(--rot, 12deg)); opacity: .55; }
+  }
+  @keyframes fxFall {
+    0%   { transform: translateY(-40px) rotate(0deg); opacity: 1; }
+    100% { transform: translateY(560px) rotate(var(--rot, 240deg)); opacity: 0; }
+  }
+  @keyframes fxSparkle {
+    0%, 100% { transform: scale(.6) rotate(0deg); opacity: .3; }
+    50%      { transform: scale(1.1) rotate(30deg); opacity: 1; }
+  }
+
+  .meme-pop {
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%) scale(0);
+    font-family: 'Impact', 'Arial Black', sans-serif;
+    font-size: clamp(34px, 7vw, 62px);
+    font-weight: 900; letter-spacing: 2px; text-transform: uppercase;
+    color: #fff;
+    text-shadow:
+      -3px -3px 0 #000, 3px -3px 0 #000, -3px 3px 0 #000, 3px 3px 0 #000,
+      0 0 22px var(--glow, #ffd23f);
+    z-index: 10; pointer-events: none; opacity: 0; white-space: nowrap;
+  }
+  .meme-pop.show { animation: memePop 1.9s cubic-bezier(.2,1.4,.3,1) forwards; }
+  @keyframes memePop {
+    0%   { transform: translate(-50%, -50%) scale(0) rotate(-8deg); opacity: 0; }
+    20%  { transform: translate(-50%, -50%) scale(1.25) rotate(4deg); opacity: 1; }
+    35%  { transform: translate(-50%, -50%) scale(1) rotate(-2deg); opacity: 1; }
+    75%  { transform: translate(-50%, -50%) scale(1) rotate(0deg); opacity: 1; }
+    100% { transform: translate(-50%, -140%) scale(.85); opacity: 0; }
+  }
+
+  .names-box {
+    margin-top: 18px; background: #fff; border-radius: 14px;
+    padding: 16px 18px; box-shadow: 0 4px 16px rgba(20,40,80,.07);
+  }
+  .names-box h3 { font-size: 15px; margin-bottom: 8px; }
+  .names-box textarea {
+    width: 100%; height: 96px;
+    border: 1px solid #cfd8ea; border-radius: 10px;
+    padding: 10px 12px; font-size: 14px; font-family: inherit;
+    resize: vertical; outline: none;
+  }
+  .names-box textarea:focus { border-color: #2a6df4; }
+  .names-box .row {
+    display: flex; gap: 10px; margin-top: 10px;
+    align-items: center; flex-wrap: wrap;
+  }
+  .names-box button {
+    padding: 9px 18px; border: none; border-radius: 9px;
+    background: #2a6df4; color: #fff; font-weight: 600;
+    font-size: 14px; cursor: pointer;
+  }
+  .names-box button:hover { filter: brightness(1.08); }
+  .names-box .hint { font-size: 12.5px; color: #7a8aa5; }
+
+  .result {
+    margin-top: 14px; background: #eef3ff;
+    border-left: 4px solid #2a6df4;
+    padding: 12px 16px; border-radius: 8px;
+    font-size: 15px; color: #1e3c72; min-height: 20px;
+  }
+  .result b { color: #e63946; }
+
+  .shop-col {
+    flex: 0 0 260px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .shop-title {
+    font-size: 15px; font-weight: 800; color: #1a2238;
+    padding-left: 2px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .coin-balance {
+    font-size: 13px; font-weight: 700; color: #b8860b;
+    background: #fff7e0; border: 1px solid #ffe08a;
+    padding: 3px 9px; border-radius: 999px;
+  }
+  .coin-balance::before { content: "🪙 "; }
+
+  .mini-card {
+    background: #fff; border-radius: 14px; padding: 12px;
+    box-shadow: 0 3px 14px rgba(20,40,80,.08);
+    display: flex; gap: 12px; align-items: center;
+    transition: transform .15s, box-shadow .15s;
+    border: 2px solid transparent;
+  }
+  .mini-card:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(20,40,80,.12); }
+  .mini-card.equipped { border-color: #2a9d5c; box-shadow: 0 0 0 3px rgba(42,157,92,.15); }
+  .mini-card .swatch {
+    width: 54px; height: 54px; border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px; color: #fff; flex-shrink: 0;
+  }
+  .mini-card .info { flex: 1; min-width: 0; }
+  .mini-card h4 {
+    font-size: 13.5px; margin-bottom: 2px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .mini-card h4 .owned-tag {
+    font-size: 10px; background: #2a9d5c; color: #fff;
+    padding: 1px 6px; border-radius: 999px; font-weight: 700;
+  }
+  .mini-card .price {
+    font-size: 13px; font-weight: 700; color: #b8860b; margin-bottom: 6px;
+  }
+  .mini-card button {
+    padding: 6px 12px; border: none; border-radius: 8px;
+    background: #2a6df4; color: #fff; font-weight: 600;
+    font-size: 12px; cursor: pointer; width: 100%;
+  }
+  .mini-card button:hover { filter: brightness(1.1); }
+  .mini-card button:disabled { background: #c9d3e6; cursor: not-allowed; filter: none; }
+  .mini-card button.equip-btn { background: #2a9d5c; }
+  .mini-card button.equip-btn.equipped-now { background: #b8860b; }
+  .mini-card button.equip-btn.equipped-now::before { content: "✓ "; }
+
+  .gift {
+    max-width: 1180px; margin: 26px auto 0; padding: 0 22px;
+  }
+  .gift-box {
+    background: #fff; border-radius: 14px; padding: 16px 18px;
+    box-shadow: 0 4px 16px rgba(20,40,80,.07);
+    display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+  }
+  .gift-box label { font-weight: 700; font-size: 14px; }
+  .gift-box input {
+    flex: 1; min-width: 150px;
+    padding: 10px 13px; border: 1px solid #cfd8ea;
+    border-radius: 9px; font-size: 14px; outline: none;
+  }
+  .gift-box input:focus { border-color: #2a6df4; }
+  .gift-box button {
+    padding: 10px 18px; border: none; border-radius: 9px;
+    background: #2a5298; color: #fff; font-weight: 600;
+    font-size: 14px; cursor: pointer;
+  }
+  .gift-msg { font-size: 12.5px; color: #6b7a94; margin-top: 6px; }
+
+  .pick-menu {
+    max-width: 1180px; margin: 10px auto 0; padding: 0 22px;
+    display: none;
+  }
+  .pick-menu.show { display: block; }
+  .pick-menu .p-label {
+    font-size: 12.5px; color: #7a8aa5; margin-bottom: 4px;
+  }
+  .pick-menu .p-list {
+    display: flex; flex-wrap: wrap; gap: 4px 14px;
+  }
+  .pick-menu .p-item {
+    font-size: 13.5px; color: #2a5298; cursor: pointer;
+    text-decoration: underline; text-decoration-style: dotted;
+    text-underline-offset: 3px;
+  }
+  .pick-menu .p-item:hover { color: #e63946; }
+  .pick-menu .p-item.selected { color: #e63946; font-weight: 700; }
+</style>
+</head>
+<body>
+
+<div class="layout">
+  <div class="main-col" id="wheel">
+    <h1>Vòng Quay May Mắn</h1>
+    <div class="sub">Nhập danh sách tên, bấm QUAY để chọn người thắng ngẫu nhiên.</div>
+
+    <div class="wheel-stage">
+      <div class="wheel-wrap">
+        <div class="fx-layer" id="fxLayer"></div>
+        <div class="pointer"></div>
+        <canvas id="wheelCanvas" width="600" height="600"></canvas>
+        <div class="hub" id="hub">QUAY</div>
+        <div class="meme-pop" id="memePop"></div>
+      </div>
+    </div>
+
+    <div class="names-box">
+      <h3>Danh sách tên (mỗi dòng một tên)</h3>
+      <textarea id="namesInput" placeholder="An&#10;Bình&#10;Chi&#10;Dũng&#10;Giang&#10;Hà">An
+Bình
+Chi
+Dũng
+Giang
+Hà</textarea>
+      <div class="row">
+        <button onclick="updateWheel()">Cập nhật vòng quay</button>
+        <span class="hint">Tối thiểu 2 tên.</span>
+      </div>
+    </div>
+
+    <div class="result" id="result">Chưa quay.</div>
+  </div>
+
+  <aside class="shop-col">
+    <div class="shop-title">
+      <span>🛍️ Shop vòng quay nhỏ</span>
+      <span class="coin-balance" id="coinBalance">1000</span>
+    </div>
+    <div class="mini-card" data-theme="blue">
+      <div class="swatch" style="background:linear-gradient(135deg,#2a6df4,#1e3c72)">💙</div>
+      <div class="info">
+        <h4>Vòng Xanh <span class="owned-tag" style="display:none">Đã có</span></h4>
+        <div class="price">25 🪙</div>
+        <button onclick="buyTheme('blue', 25, this)">Mua</button>
+      </div>
+    </div>
+    <div class="mini-card" data-theme="red">
+      <div class="swatch" style="background:linear-gradient(135deg,#e63946,#a4161a)">❤️</div>
+      <div class="info">
+        <h4>Vòng Đỏ <span class="owned-tag" style="display:none">Đã có</span></h4>
+        <div class="price">50 🪙</div>
+        <button onclick="buyTheme('red', 50, this)">Mua</button>
+      </div>
+    </div>
+    <div class="mini-card" data-theme="purple">
+      <div class="swatch" style="background:linear-gradient(135deg,#8e5cf7,#5a2fc7)">💜</div>
+      <div class="info">
+        <h4>Vòng Tím <span class="owned-tag" style="display:none">Đã có</span></h4>
+        <div class="price">75 🪙</div>
+        <button onclick="buyTheme('purple', 75, this)">Mua</button>
+      </div>
+    </div>
+    <div class="mini-card" data-theme="yellow">
+      <div class="swatch" style="background:linear-gradient(135deg,#ffd23f,#e0a800)">💛</div>
+      <div class="info">
+        <h4>Vòng Vàng <span class="owned-tag" style="display:none">Đã có</span></h4>
+        <div class="price">100 🪙</div>
+        <button onclick="buyTheme('yellow', 100, this)">Mua</button>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<div class="gift" id="gift">
+  <div class="gift-box">
+    <label>🎁 Gift code:</label>
+    <input type="text" id="giftInput" placeholder="Nhập mã quà tặng...">
+    <button onclick="applyGift()">Áp dụng</button>
+  </div>
+  <div class="gift-msg" id="giftMsg"></div>
+</div>
+
+<div class="pick-menu" id="pickMenu">
+  <div class="p-label">Chọn tên sẽ trúng ở lượt kế tiếp:</div>
+  <div class="p-list" id="pickList"></div>
+</div>
+
+<script>
+const THEMES = {
+  none:   { glow: '#ffd23f', particles: [], winWord: 'TRÚNG RỒI' },
+  blue:   { glow: '#2a6df4', particles: [{ emoji: '✨', type: 'sparkle', count: 10 }], winWord: 'SLAY' },
+  red:    { glow: '#e63946', particles: [{ emoji: '🔥', type: 'float', count: 9 }], winWord: 'CHÁY' },
+  purple: { glow: '#8e5cf7', particles: [{ emoji: '💅', type: 'float', count: 6 }, { emoji: '✨', type: 'sparkle', count: 6 }], winWord: 'FLEX' },
+  yellow: { glow: '#ffd23f', particles: [{ emoji: '🪙', type: 'fall', count: 12 }, { emoji: '💸', type: 'fall', count: 6 }], winWord: 'TRÚNG ĐẬM' }
+};
+
+let names = [];
+let palette = [];
+let rotation = 0;
+let spinning = false;
+let forcedName = null;
+let coins = 1000;
+let owned = new Set();
+let equipped = 'none';
+
+const COLORS = ['#2a6df4', '#e63946', '#8e5cf7', '#ffd23f', '#2a9d5c', '#ff8f1f', '#00b4d8', '#d62828'];
+const canvas = document.getElementById('wheelCanvas');
+const ctx = canvas.getContext('2d');
+const CX = canvas.width / 2;
+const CY = canvas.height / 2;
+const R  = canvas.width / 2 - 12;
+
+function parseNames() {
+  return document.getElementById('namesInput').value.split('\n').map(s => s.trim()).filter(s => s.length > 0);
+}
+
+function updateWheel() {
+  const arr = parseNames();
+  if (arr.length < 2) {
+    document.getElementById('result').textContent = '⚠️ Cần ít nhất 2 tên.';
+    return;
+  }
+  names = arr;
+  palette = names.map((_, i) => COLORS[i % COLORS.length]);
+  buildPicker();
+  drawWheel();
+  document.getElementById('result').textContent = `Đã nạp ${names.length} tên vào vòng quay.`;
+}
+
+function drawWheel() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.beginPath();
+  ctx.arc(CX, CY, R + 8, 0, 2 * Math.PI);
+  ctx.fillStyle = '#1a2238';
+  ctx.fill();
+
+  if (names.length === 0) {
+    ctx.beginPath();
+    ctx.arc(CX, CY, R, 0, 2 * Math.PI);
+    ctx.fillStyle = '#dbe3f2';
+    ctx.fill();
+    ctx.fillStyle = '#6b7a94';
+    ctx.font = 'bold 22px Segoe UI, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Nhập tên rồi cập nhật', CX, CY);
+    return;
+  }
+
+  const segAngle = (2 * Math.PI) / names.length;
+  for (let i = 0; i < names.length; i++) {
+    const start = rotation + i * segAngle;
+    const end   = start + segAngle;
+    ctx.beginPath();
+    ctx.moveTo(CX, CY);
+    ctx.arc(CX, CY, R, start, end);
+    ctx.closePath();
+    ctx.fillStyle = palette[i];
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const mid = start + segAngle / 2;
+    ctx.save();
+    ctx.translate(CX, CY);
+    ctx.rotate(mid);
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fff';
+    const fs = names.length > 12 ? 18 : 24;
+    ctx.font = `bold ${fs}px Segoe UI, sans-serif`;
+    const label = names[i].length > 14 ? names[i].slice(0, 13) + '…' : names[i];
+    ctx.fillText(label, R - 22, 0);
+    ctx.restore();
+  }
+
+  ctx.beginPath();
+  ctx.arc(CX, CY, 46, 0, 2 * Math.PI);
+  ctx.fillStyle = '#fff';
+  ctx.fill();
+}
+
+function spin() {
+  if (spinning) return;
+  if (names.length < 2) {
+    document.getElementById('result').textContent = '⚠️ Cần ít nhất 2 tên trước khi quay.';
+    return;
+  }
+  spinning = true;
+  document.getElementById('hub').classList.add('spinning');
+  document.getElementById('result').textContent = 'Đang quay...';
+
+  const n = names.length;
+  const segAngle = (2 * Math.PI) / n;
+  let targetIndex;
+  if (forcedName) {
+    targetIndex = names.indexOf(forcedName);
+    if (targetIndex < 0) targetIndex = Math.floor(Math.random() * n);
+  } else {
+    targetIndex = Math.floor(Math.random() * n);
+  }
+
+  const jitter = (Math.random() - 0.5) * segAngle * 0.5;
+  const desired = -Math.PI / 2 - (targetIndex + 0.5) * segAngle + jitter;
+  const currentNorm = ((rotation % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  const desiredNorm = ((desired % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  let delta = desiredNorm - currentNorm;
+  if (delta < 0) delta += 2 * Math.PI;
+
+  const turns = 5 + Math.floor(Math.random() * 3);
+  const totalDelta = turns * 2 * Math.PI + delta;
+  const duration = 4200;
+  const startTime = performance.now();
+  const startRotation = rotation;
+
+  function animate(now) {
+    const t = Math.min((now - startTime) / duration, 1);
+    const eased = 1 - Math.pow(1 - t, 3);
+    rotation = startRotation + totalDelta * eased;
+    drawWheel();
+
+    if (t < 1) {
+      requestAnimationFrame(animate);
+    } else {
+      spinning = false;
+      document.getElementById('hub').classList.remove('spinning');
+      const landedIdx = getLandedIndex();
+      document.getElementById('result').innerHTML =
+        `🎉 Người trúng: <b>${names[landedIdx]}</b>`;
+      triggerWinEffect();
+      forcedName = null;
+      document.getElementById('pickMenu').classList.remove('show');
+      document.querySelectorAll('.pick-menu .p-item').forEach(e => e.classList.remove('selected'));
+    }
+  }
+  requestAnimationFrame(animate);
+}
+
+function getLandedIndex() {
+  const pointerAngle = -Math.PI / 2;
+  const n = names.length;
+  const segAngle = (2 * Math.PI) / n;
+  let a = ((pointerAngle - rotation) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+  return Math.floor(a / segAngle) % n;
+}
+
+function buildPicker() {
+  const list = document.getElementById('pickList');
+  list.innerHTML = '';
+  names.forEach(name => {
+    const el
